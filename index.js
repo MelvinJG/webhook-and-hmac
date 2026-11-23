@@ -15,19 +15,22 @@ if (!SECRET) {
     process.exit(1);
 }
 
+// Middleware para parsear JSON
+app.use(express.json());
+
 // Se necesita el cuerpo crudo; debe registrarse antes de express.json()
 app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
     const body = req.body;
-    console.log('🟢Cuerpo crudo recibido:', body);
-    console.log('🟢Cuerpo legible recibido:', body.toString('utf8'));
-    console.log('🟢Headers recibidos:', req.headers);
+    console.log('🛩️ Cuerpo crudo recibido:', body);
+    console.log('🛩️ Cuerpo legible recibido:', body.toString('utf8'));
+    console.log('🛩️ Headers recibidos:', req.headers);
     if (!Buffer.isBuffer(body)) {
         return res.sendStatus(400);
     }
     const timestamp = req.get('X-Webhook-Timestamp') || '';
-    console.log('🟢Timestamp recibido:', timestamp);
+    console.log('🛩️ Timestamp recibido:', timestamp);
     const received = req.get('X-Webhook-Signature') || '';
-    console.log('🟢Firma recibida:', received);
+    console.log('🛩️ Firma recibida:', received);
 
     // 1. Rechazar mensajes viejos (anti-replay)
     const age = Math.abs(Date.now() / 1000 - Number(timestamp));
@@ -43,13 +46,13 @@ app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
             .update(`${timestamp}.`)
             .update(body)
             .digest('hex');
-    console.log('🟢Firma esperada:', expected);
+    console.log('🛩️ Firma esperada:', expected);
 
     // 3. Comparación en tiempo constante (las longitudes deben coincidir)
     const a = Buffer.from(expected);
-    console.log('🟢Buffer de la firma esperada:', a);
+    console.log('🛩️ Buffer de la firma esperada:', a);
     const b = Buffer.from(received);
-    console.log('🟢Buffer de la firma recibida:', b);
+    console.log('🛩️ Buffer de la firma recibida:', b);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
         return res.sendStatus(401);
     }
@@ -61,24 +64,38 @@ app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
     } catch {
         return res.sendStatus(400);
     }
-    console.log('🟢Evento recibido:', event);
+    console.log('🛩️ Evento recibido:', event);
 
     res.sendStatus(200);
 });
 
-// Middleware para parsear JSON
-app.use(express.json());
+// Endpoints de prueba sin validacion HMAC.
+app.post('/webhook-timeout', (req, res) => {
+    const timer = setTimeout(() => {
+        res.status(504).json({ error: 'Timeout simulado despues de 10 segundos' });
+    }, 10_000);
+
+    res.on('close', () => clearTimeout(timer));
+});
+
+app.post('/webhook-err-http-400', (req, res) => {
+    res.sendStatus(400);
+});
+
+app.post('/webhook-err-http-500', (req, res) => {
+    res.status(500).json({ error: 'Error HTTP 500 simulado' });
+});
 
 // Ruta de ejemplo
-app.post('/sendMessage', async (req, res) => {
+app.post('/send-message', async (req, res) => {
     const body = JSON.stringify(req.body);
-    console.log('🔴Cuerpo del mensaje:', body);
+    console.log('✈️ Cuerpo del mensaje:', body);
     const ts = Math.floor(Date.now() / 1000).toString();
-    console.log('🔴Timestamp del mensaje:', ts);
+    console.log('✈️ Timestamp del mensaje:', ts);
     const sig = crypto.createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex");
-    console.log('🔴Firma del mensaje:', sig);
+    console.log('✈️ Firma del mensaje:', sig);
 
-    const response = await fetch("http://localhost:3000/webhook", {
+    const response = await fetch("https://webhook-and-hmac.onrender.com/webhook", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -87,8 +104,28 @@ app.post('/sendMessage', async (req, res) => {
         },
         body,
     });
-    console.log("🔴",response.status);
+    console.log("✈️ Estado de la respuesta:",response.status);
     res.send('¡Mensaje enviado!');
+});
+
+// Ruta de ejemplo
+app.post('/data-to-send-message', async (req, res) => {
+    const body = JSON.stringify(req.body);
+    console.log('🚀 Cuerpo del mensaje:', body);
+    const ts = Math.floor(Date.now() / 1000).toString();
+    console.log('🚀 Timestamp del mensaje:', ts);
+    const sig = crypto.createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex");
+    console.log('🚀 Firma del mensaje:', sig);
+    res.status(200).send({
+        "message": "Mensaje preparado para enviar",
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "X-Webhook-Timestamp": ts,
+            "X-Webhook-Signature": `sha256=${sig}`,
+        },
+        body,
+    });
 });
 
 // Manejo de rutas no encontradas
