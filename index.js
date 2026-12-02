@@ -15,9 +15,6 @@ if (!SECRET) {
     process.exit(1);
 }
 
-// Middleware para parsear JSON
-app.use(express.json());
-
 // Se necesita el cuerpo crudo; debe registrarse antes de express.json()
 app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
     const body = req.body;
@@ -68,6 +65,9 @@ app.post('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
 
     res.sendStatus(200);
 });
+
+// Middleware para parsear JSON en el resto de rutas
+app.use(express.json());
 
 // Endpoints de prueba sin validacion HMAC.
 app.post('/webhook-timeout', (req, res) => {
