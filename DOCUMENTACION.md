@@ -20,10 +20,10 @@ Exponer un receptor de webhooks que valida la firma HMAC y el timestamp (anti-re
 El emisor y el receptor comparten un secreto (`SECRET`). Para cada mensaje:
 
 1. Se obtiene el timestamp actual en segundos (Unix epoch): `ts`.
-2. Se calcula la firma sobre la cadena `"{ts}.{cuerpo}"`:
+2. Se calcula la firma sobre la cadena `"POST.{webhook-url}.{ts}.{cuerpo}"`, donde `webhook-url` es fija: `https://webhook-and-hmac.onrender.com/webhook`:
 
 ```
-firma = HMAC_SHA256(SECRET, "{ts}.{cuerpo}")  → hexadecimal
+firma = HMAC_SHA256(SECRET, "POST.{webhook-url}.{ts}.{cuerpo}")  → hexadecimal
 ```
 
 3. Se envían los headers:
@@ -187,7 +187,8 @@ curl -X POST http://localhost:3000/data-to-send-message \
 const crypto = require('node:crypto');
 const body = JSON.stringify({ a: 1 });
 const ts = Math.floor(Date.now() / 1000).toString();
-const sig = crypto.createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex');
+const url = 'https://webhook-and-hmac.onrender.com/webhook';
+const sig = crypto.createHmac('sha256', SECRET).update(`POST.${url}.${ts}.${body}`).digest('hex');
 // Headers: X-Webhook-Timestamp: ts | X-Webhook-Signature: `sha256=${sig}`
 ```
 
